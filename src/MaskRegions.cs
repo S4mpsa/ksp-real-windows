@@ -38,7 +38,7 @@ namespace RealWindows
     public class MaskParams
     {
         public byte seedGloss = 102;       // gloss (0-255) that makes a texel a candidate
-        public byte seedLight = 128;       // lightmap value (0-255) that makes a texel a candidate
+        public byte seedLight = 153;       // lightmap value (0-255) that makes a texel a candidate
         public byte openEvidence = 1;      // evidence (0-255) that counts as "opening behind this texel"
         public float minOpenFraction = 0.5f;  // share of a region that must have an opening right behind it
         public float minOpenLit = 0.02f;      // share of a lit, tinted region with an opening behind or near it
@@ -388,6 +388,10 @@ namespace RealWindows
                 int c = to * 3, f = from * 3;
                 Region rf = regions[label[from] - 1];
                 if (IsPanel(to, rf, rgb, p) || IsFrame(to, rf, rgb, light, p))
+                    return;
+                // a lit region ends where its lightmap does: past it the flood only
+                // follows the pane's soft edge onto the frame around it (ReStock panes)
+                if (rf.lit && Unlit(to, light, p))
                     return;
                 if (Math.Abs(rgb[c] - refc[f]) > tol
                     || Math.Abs(rgb[c + 1] - refc[f + 1]) > tol

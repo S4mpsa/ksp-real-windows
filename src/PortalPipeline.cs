@@ -164,6 +164,7 @@ namespace RealWindows
         private readonly List<Part> apiParts = new List<Part>();
         private readonly Dictionary<Part, PartPortal> byPart = new Dictionary<Part, PartPortal>();
         private readonly HashSet<PartPortal> context = new HashSet<PartPortal>();
+        private readonly HashSet<PartPortal> contextClaimed = new HashSet<PartPortal>(); // neighbours already in an earlier group's render
         private PartPortal insidePart;   // the interior the camera is in, if any
         // IVA view: the IVA camera draws the part it is in (and FreeIva's kerbal may
         // float into another); those are never rendered here, and nothing is "inside"
@@ -782,9 +783,15 @@ namespace RealWindows
             PartPortal q;
             if (n == null || n.vessel != grp.vessel || !byPart.TryGetValue(n, out q))
                 return;
-            if ((q.frameId > 0 && q.group == g) || !q.InteriorUsable)
+            // All groups render into the same image. A part rendered for its own windows
+            // (a member of any group) is drawn by its own group's camera; drawn here too,
+            // through this group's map, it showed up a second time, slightly offset, kerbals
+            // and all (vessels split into groups by flex or interiors placed at different
+            // times). Likewise a neighbour next to two groups is drawn by the first only.
+            if (q.frameId > 0 || !q.InteriorUsable || contextClaimed.Contains(q))
                 return;
             context.Add(q);
+            contextClaimed.Add(q);
         }
 
         // Depth masks write depth but no colour: FreeIva's hatch doorways and window
@@ -1316,6 +1323,8 @@ namespace RealWindows
         private void BuildContext(int g)
         {
             context.Clear();
+            if (g == 0)
+                contextClaimed.Clear(); // the groups are walked in order, from 0, every time
             if (!RWSettings.renderNeighbours)
                 return;
             PortalGroup grp = groups[g];

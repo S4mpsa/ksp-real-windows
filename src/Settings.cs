@@ -78,7 +78,7 @@ namespace RealWindows
 
         // window regions from the hull's textures
         public static int materialMode = 1;              // 0 Off, 1 Assist, 2 Union, 3 Trust
-        public static float lightThreshold = 0.5f;       // lightmap value counted as lit
+        public static float lightThreshold = 0.6f;       // lightmap value counted as lit
         public static float lightMinFraction = 0.0005f;  // lightmap used only if this much of it is lit
         public static float glassThreshold = 0.4f;       // gloss value that makes a texel a candidate
         public static float glassMinFraction = 0.002f;   // gloss channel informative only if this ...

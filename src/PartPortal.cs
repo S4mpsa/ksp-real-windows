@@ -243,6 +243,10 @@ namespace RealWindows
             overlays.Clear();
             if (hasIva && !excluded)
                 CollectFlagRenderers();
+            // The flight camera's pivot is parented to its target part (FlightCamera.SetTarget),
+            // usually the vessel's root part, so whatever mods attach to the camera (EVE's shadow
+            // manager, full-screen quads) sits under that part: it is not hull.
+            Transform camPivot = FlightCamera.fetch != null ? FlightCamera.fetch.GetPivot() : null;
             Renderer[] rs = part.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < rs.Length; i++)
             {
@@ -252,6 +256,13 @@ namespace RealWindows
                 // child parts can be nested under this part's transform: keep only our own
                 if (r.GetComponentInParent<Part>() != part)
                     continue;
+                if (OnCamera(r.transform, camPivot))
+                {
+                    if (RWSettings.verboseLogging && loggedCameraRenderers.Add(part.name + "|" + r.name))
+                        RWLog.Info("{0}: '{1}' (layer {2}, {3}) is attached to a camera, not hull: left out",
+                            part.name, r.name, r.gameObject.layer, r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "no material");
+                    continue;
+                }
                 // A copy of the hull mesh at the hull's depth: in the hull pass it would
                 // overwrite the hull's window state with its own (solid).
                 if (IsHullOverlay(r))
@@ -719,6 +730,17 @@ namespace RealWindows
             string n = m.shader != null ? m.shader.name : "";
             return n.IndexOf("DepthMask", StringComparison.OrdinalIgnoreCase) >= 0
                 || n.IndexOf("Depth Mask", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static readonly HashSet<string> loggedCameraRenderers = new HashSet<string>();
+
+        // Under the flight camera's pivot, or under any camera, on the way up to the part.
+        private bool OnCamera(Transform t, Transform camPivot)
+        {
+            for (; t != null && t != part.transform; t = t.parent)
+                if (t == camPivot || t.GetComponent<Camera>() != null)
+                    return true;
+            return false;
         }
 
         // Losket (burn, dust and exhaust marks): a MeshRenderer or SkinnedMeshRenderer
