@@ -49,9 +49,29 @@ namespace RealWindows
                 if (items[i].kerbal == kerbal)
                     items.RemoveAt(i);
             }
-            KerbalPortraitGallery.Instance.DespawnInactivePortraits();
+            DespawnStalePortraits();
             KerbalPortraitGallery.Instance.DespawnPortrait(kerbal);
             KerbalPortraitGallery.Instance.UIControlsUpdate();
+        }
+
+        // Stock's DespawnInactivePortraits without its EVA problem: it despawns every
+        // portrait with no IVA kerbal, and an EVA kerbal's portrait never has one (it
+        // has crewEVAMember instead), so the active EVA kerbal's portrait vanished
+        // whenever we cleaned up after another vessel's crew (report and fix idea from
+        // a user, 2026-12-03). Here only portraits whose kerbal is gone are removed:
+        // an IVA one without its kerbal or crew record, an EVA one without its EVA kerbal.
+        private static void DespawnStalePortraits()
+        {
+            var portraits = KerbalPortraitGallery.Instance.Portraits;
+            for (int i = portraits.Count - 1; i >= 0; i--)
+            {
+                KerbalPortrait p = portraits[i];
+                if (p == null)
+                    continue;
+                bool stale = p.crewMember != null ? p.crewPcm == null : p.crewEVAMember == null;
+                if (stale)
+                    KerbalPortraitGallery.Instance.DespawnPortrait(p);
+            }
         }
 
         private static void RestorePortrait(Part part, Kerbal kerbal)
