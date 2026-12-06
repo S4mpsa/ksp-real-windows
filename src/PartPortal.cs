@@ -66,6 +66,8 @@ namespace RealWindows
         public float shellRadius;
         public Bounds shellLocalBounds;   // interior-local box of the shell: "is the camera inside?"
         public bool haveShellBounds;
+        public Bounds hullLocalBounds;    // part-local box of the hull: the camera must be in it too
+        public bool haveHullBounds;
         public readonly string probeKey;
         // Tells us if stock hid the interior: an active shell renderer. Stock's
         // InternalModel.SetVisible only reaches renderers on active objects, and RPM/MAS
@@ -241,6 +243,8 @@ namespace RealWindows
             nextExteriorScan = now + (isKerbal ? 1f : hasIva ? 5f : 20f) + UnityEngine.Random.value * (isKerbal ? 0.2f : 1f); // stagger
             exterior.Clear();
             overlays.Clear();
+            haveHullBounds = false;
+            Matrix4x4 toPart = part.transform.worldToLocalMatrix;
             if (hasIva && !excluded)
                 CollectFlagRenderers();
             // The flight camera's pivot is parented to its target part (FlightCamera.SetTarget),
@@ -270,6 +274,7 @@ namespace RealWindows
                     overlays.Add(r);
                     continue;
                 }
+                int before = exterior.Count;
                 int subs = SubMeshCount(r);
                 Material[] mats = r.sharedMaterials;
                 for (int s = 0; s < subs && s < mats.Length; s++)
@@ -306,6 +311,13 @@ namespace RealWindows
                         }
                     }
                     exterior.Add(di);
+                }
+                // hull only (not plumes, particles or other effects skipped above)
+                Bounds hb;
+                if (exterior.Count > before && !isKerbal && BoundsIn(r, toPart, out hb))
+                {
+                    if (!haveHullBounds) { hullLocalBounds = hb; haveHullBounds = true; }
+                    else hullLocalBounds.Encapsulate(hb);
                 }
             }
             if (hasIva && !excluded && loggedGlass.Add(probeKey))
@@ -404,6 +416,8 @@ namespace RealWindows
             var instrumentCache = new Dictionary<InternalProp, bool>();
             bool haveBounds = false;
             Bounds shellBounds = new Bounds();
+            Bounds localBounds = new Bounds();
+            Matrix4x4 toInterior = im.transform.worldToLocalMatrix;
             for (int i = 0; i < rs.Length; i++)
             {
                 Renderer r = rs[i];
@@ -465,11 +479,11 @@ namespace RealWindows
                 }
                 if (addedToShell && shellProbe == null && r is MeshRenderer && r.gameObject.activeInHierarchy)
                     shellProbe = r;
-                Bounds wb;
-                if (addedToShell && WorldBounds(r, out wb))
+                Bounds wb, lb;
+                if (addedToShell && WorldBounds(r, out wb) && BoundsIn(r, toInterior, out lb))
                 {
-                    if (!haveBounds) { shellBounds = wb; haveBounds = true; }
-                    else shellBounds.Encapsulate(wb);
+                    if (!haveBounds) { shellBounds = wb; localBounds = lb; haveBounds = true; }
+                    else { shellBounds.Encapsulate(wb); localBounds.Encapsulate(lb); }
                 }
             }
             if (shellProbe == null)
@@ -478,10 +492,10 @@ namespace RealWindows
             {
                 shellCenterLocal = im.transform.InverseTransformPoint(shellBounds.center);
                 shellRadius = shellBounds.extents.magnitude;
-                Vector3 c = shellBounds.center, e = shellBounds.extents;
-                shellLocalBounds = new Bounds(shellCenterLocal, Vector3.zero);
-                for (int k = 0; k < 8; k++)
-                    shellLocalBounds.Encapsulate(im.transform.InverseTransformPoint(c + new Vector3((k & 1) == 0 ? -e.x : e.x, (k & 2) == 0 ? -e.y : e.y, (k & 4) == 0 ? -e.z : e.z)));
+                // each mesh's own box in interior space: the world box boxed again in
+                // interior space grew with the part's tilt (up to ~1.7x), so a camera next
+                // to a cabin counted as inside it
+                shellLocalBounds = localBounds;
                 haveShellBounds = true;
             }
             else
@@ -635,6 +649,12 @@ namespace RealWindows
         // (disabled renderers), so derive world bounds from the mesh itself.
         private static bool WorldBounds(Renderer r, out Bounds b)
         {
+            return BoundsIn(r, Matrix4x4.identity, out b);
+        }
+
+        // The renderer's mesh box, its corners taken into another space (toSpace * world)
+        private static bool BoundsIn(Renderer r, Matrix4x4 toSpace, out Bounds b)
+        {
             b = new Bounds();
             Mesh mesh = null;
             SkinnedMeshRenderer smr = r as SkinnedMeshRenderer;
@@ -647,7 +667,7 @@ namespace RealWindows
             if (mesh == null)
                 return false;
             Bounds lb = mesh.bounds;
-            Matrix4x4 m = r.transform.localToWorldMatrix;
+            Matrix4x4 m = toSpace * r.transform.localToWorldMatrix;
             Vector3 c = lb.center, e = lb.extents;
             b = new Bounds(m.MultiplyPoint3x4(c), Vector3.zero);
             for (int i = 0; i < 8; i++)

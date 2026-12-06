@@ -14,6 +14,7 @@
 /GameData/RealWindows/PluginData/
 /GameData/RealWindows/settings.cfg.new
 /tools/build.rsp
+/tools/ksp-path.txt
 /tools/build-shaders.log
 bin/
 obj/

@@ -149,16 +149,29 @@ Shader "Hidden/RealWindows/Composite"
                 return float4(c.rgb * c.a, c.a);
             }
 
+            // the part the camera is in and the rendered parts attached to it (seen
+            // through its open hatches); not every part drawn in the same render, which on
+            // a rigid craft is every cabin on it
+            float _RW_InsideIds[128];
+
+            bool InsideShows(float id)
+            {
+                int i = (int)(id + 0.5);
+                return i > 0 && i < 128 && _RW_InsideIds[i] > 0.5;
+            }
+
             bool Inside(float2 uv, out float4 c)
             {
                 c = 0;
                 if (_RW_InsideId < 0.5 || _RW_Debug > 0.5)
                     return false;
                 float2 fr = tex2Dlod(_RW_FrontTex, float4(uv, 0, 0)).rg;
-                if (fr.y <= 0 || !Matches(_RW_InsideId, fr.x))
+                if (fr.y <= 0 || !InsideShows(fr.x))
                     return false;
+                // in front of the cabin's walls: rendered parts' hulls and EVA kerbals (id -1);
+                // other parts there are clipped into the cabin, which IVA doesn't show either
                 float2 hh = tex2Dlod(_RW_IdTex, float4(uv, 0, 0)).rg;
-                if (hh.x > 0.5 && hh.y < fr.y - _RW_HullEps)
+                if ((hh.x > 0.5 || hh.x < -0.5) && hh.y > 0 && hh.y < fr.y - _RW_HullEps)
                     return false;
                 c = float4(tex2Dlod(_RW_InteriorTex, float4(uv, 0, 0)).rgb, 1);
                 return true;

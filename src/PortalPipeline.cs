@@ -149,6 +149,11 @@ namespace RealWindows
         // (an open hatch looking into the next cabin)
         public const int MaxIds = 128;
         private readonly float[] idGroup = new float[MaxIds];
+        // the part ids the inside view may show (index = id): the part the camera is in
+        // and the rendered parts attached to it (seen through its open hatches). Any part
+        // in the same render group was shown before, which on a rigid craft is every
+        // cabin on it, seen through the hull from inside the cockpit.
+        private readonly float[] insideIds = new float[MaxIds];
         private DepthTextureMode originalDepthMode;
         private bool depthModeTouched;
         // Other mods may change the flight camera on a camera switch (IVA and back):
@@ -755,6 +760,8 @@ namespace RealWindows
                         idGroup[fid] = g;
                 }
             mat.SetFloatArray("_RW_IdGroup", idGroup);
+            FillInsideIds();
+            mat.SetFloatArray("_RW_InsideIds", insideIds);
             mat.SetFloat("_RW_SeeNeighbours", RWSettings.seeIntoNeighbours ? 1f : 0f);
             mat.SetFloatArray("_RW_HoleIds", holeIds);
             // the colour render's depth (cached shell/props + kerbals), so props and kerbals
@@ -776,6 +783,36 @@ namespace RealWindows
                         return;
                 }
             }
+        }
+
+        private void FillInsideIds()
+        {
+            for (int i = 0; i < MaxIds; i++)
+                insideIds[i] = 0f;
+            if (insidePart == null || insideId <= 0 || insideId >= MaxIds)
+                return;
+            insideIds[insideId] = 1f;
+            Part ip = insidePart.part;
+            if (ip == null)
+                return;
+            for (int g = 0; g < groups.Count; g++)
+                for (int m = 0; m < groups[g].members.Count; m++)
+                {
+                    PartPortal q = groups[g].members[m];
+                    if (q.frameId > 0 && q.frameId < MaxIds && q.part != null && q.part.vessel == ip.vessel
+                        && (Attached(ip, q.part) || Attached(q.part, ip)))
+                        insideIds[q.frameId] = 1f;
+                }
+        }
+
+        private static bool Attached(Part a, Part b)
+        {
+            if (a.parent == b)
+                return true;
+            for (int n = 0; n < a.attachNodes.Count; n++)
+                if (a.attachNodes[n].attachedPart == b)
+                    return true;
+            return false;
         }
 
         private void AddNeighbour(Part n, int g, PortalGroup grp)
@@ -921,7 +958,15 @@ namespace RealWindows
             Vector3 local = p.model.transform.InverseTransformPoint(m.Apply(main.transform.position));
             Bounds b = p.shellLocalBounds;
             b.Expand(-0.1f);
-            return b.Contains(local);
+            if (!b.Contains(local))
+                return false;
+            // and inside the part's own hull: an interior can reach past it (or carry
+            // geometry outside it), and a camera there only sees the part from outside
+            if (!p.haveHullBounds)
+                return true;
+            Bounds h = p.hullLocalBounds;
+            h.Expand(0.1f);
+            return h.Contains(p.part.transform.InverseTransformPoint(main.transform.position));
         }
 
         private void BuildGroups()
@@ -2071,7 +2116,10 @@ namespace RealWindows
                 PartPortal p = occluders[i];
                 if (p.part == null || !p.hullInView)
                     continue;
-                cbPasses.SetGlobalFloat(PID_PartId, p.frameId);
+                // EVA kerbals get id -1: not a rendered part (every test for one wants an
+                // id above 0.5), but the inside view still sees them in front of the cabin
+                // (other parts there are clipped into it, and IVA doesn't show those)
+                cbPasses.SetGlobalFloat(PID_PartId, p.isKerbal ? -1f : p.frameId);
                 bool confident = p.frameId > 0 && p.HasConfidentWindows;
                 cbPasses.SetGlobalFloat("_RW_SunLit", p.part.vessel != null && p.part.vessel.directSunlight ? 1f : 0f);
                 if (p.frameId > 0 && p.probe != null && p.probe.baked)

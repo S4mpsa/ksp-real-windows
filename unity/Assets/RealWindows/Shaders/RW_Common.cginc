@@ -110,7 +110,12 @@ float4 ClassifyEx(float2 uv, out float br)
             br = 2;
             return float4(1, 1, 0, hull.x);
         }
-        if (front.y > 0 && (b.y <= 0 || front.y <= b.y + _RW_HullEps))
+        // This part's own interior seen behind the pane wins over any hull between them:
+        // that hull is another part clipped into the cabin, which IVA doesn't show (it was
+        // taken for the scene behind a far window and cut out, so the clipped part showed).
+        // Limit: a single-part ring seen across its middle (out through an inner window,
+        // past the hub, into its own far side) shows the far side without the hub.
+        if (front.y > 0 && (b.y <= 0 || front.y <= b.y + _RW_HullEps || abs(front.x - hull.x) < 0.5))
         {
             bool own = Matches(hull.x, front.x);
             br = own ? 3 : 4;
